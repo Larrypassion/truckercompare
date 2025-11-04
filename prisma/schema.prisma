@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role { USER CARRIER ADMIN }
+enum VehicleType { VAN_1T TRUCK_5T TRUCK_10T HORSE_TRAILER FLATBED REEFER TIPPER LOWBED }
+enum QuoteStatus { PENDING REBID WITHDRAWN EXPIRED ACCEPTED REJECTED }
+enum BookingStatus { PENDING CONFIRMED IN_TRANSIT DELIVERED DISPUTED CANCELLED }
+
+enum DocType { COMPANY_REG INSURANCE ROADWORTHINESS DRIVER_LICENSE PERMIT }
+enum Currency { USD ZWL ZAR BWP }
+
+model User {
+  id          String   @id @default(cuid())
+  phone       String   @unique
+  name        String
+  role        Role     @default(USER)
+  companyId   String?
+  company     Company? @relation(fields: [companyId], references: [id])
+  ratings     Review[]
+  messages    Message[]
+  requests    ServiceRequest[] @relation("Requester")
+  createdAt   DateTime @default(now())
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  email       String?
+  phone       String?
+  verified    Boolean  @default(false)
+  vehicles    Vehicle[]
+  quotes      Quote[]
+  documents   Document[]
+  payouts     Payout[]
+  ratingAvg   Float    @default(0)
+  ratingCount Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model Vehicle {
+  id          String      @id @default(cuid())
+  company     Company     @relation(fields: [companyId], references: [id])
+  companyId   String
+  type        VehicleType
+  capacityKg  Int
+  volumeM3    Float?
+  plate       String?
+  active      Boolean     @default(true)
+}
+
+model Location {
+  id        String   @id @default(cuid())
+  label     String
+  lat       Float
+  lng       Float
+  address   String?
+  country   String?
+}
+
+model ServiceRequest {
+  id            String    @id @default(cuid())
+  requester     User      @relation("Requester", fields: [requesterId], references: [id])
+  requesterId   String
+  pickupId      String
+  dropoffId     String
+  pickup        Location  @relation("Pickup", fields: [pickupId], references: [id])
+  dropoff       Location  @relation("Dropoff", fields: [dropoffId], references: [id])
+  pickupAfter   DateTime
+  dropoffBy     DateTime?
+  weightKg      Int
+  lengthM       Float?
+  widthM        Float?
+  heightM       Float?
+  commodity     String
+  specialReq    String?
+  currency      Currency  @default(USD)
+  budgetCents   Int?
+  status        String    @default("OPEN")
+  quotes        Quote[]
+  messages      Message[]
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+}
+
+model Quote {
+  id            String       @id @default(cuid())
+  request       ServiceRequest @relation(fields: [requestId], references: [id])
+  requestId     String
+  company       Company      @relation(fields: [companyId], references: [id])
+  companyId     String
+  baseCents     Int
+  fuelCents     Int          @default(0)
+  tollsCents    Int          @default(0)
+  borderCents   Int          @default(0)
+  extrasCents   Int          @default(0)
+  taxCents      Int          @default(0)
+  totalCents    Int
+  etaHours      Int
+  vehicleType   VehicleType
+  status        QuoteStatus  @default(PENDING)
+  createdAt     DateTime     @default(now())
+}
+
+model Booking {
+  id           String        @id @default(cuid())
+  quote        Quote         @relation(fields: [quoteId], references: [id])
+  quoteId      String        @unique
+  status       BookingStatus @default(PENDING)
+  startTime    DateTime?
+  endTime      DateTime?
+  proofUrl     String?
+  payments     Payment[]
+  tracking     TrackingPoint[]
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  request   ServiceRequest @relation(fields: [requestId], references: [id])
+  requestId String
+  fromUser  User?    @relation(fields: [fromUserId], references: [id])
+  fromUserId String?
+  fromCompany Company? @relation(fields: [fromCompanyId], references: [id])
+  fromCompanyId String?
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model TrackingPoint {
+  id        String   @id @default(cuid())
+  booking   Booking  @relation(fields: [bookingId], references: [id])
+  bookingId String
+  lat       Float
+  lng       Float
+  at        DateTime @default(now())
+}
+
+model Document {
+  id        String  @id @default(cuid())
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId String
+  type      DocType
+  url       String
+  validTo   DateTime
+  approved  Boolean @default(false)
+}
+
+model Review {
+  id        String  @id @default(cuid())
+  reviewer  User?   @relation(fields: [reviewerId], references: [id])
+  reviewerId String?
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id         String   @id @default(cuid())
+  booking    Booking  @relation(fields: [bookingId], references: [id])
+  bookingId  String
+  amountCents Int
+  currency   Currency @default(USD)
+  method     String
+  status     String
+  createdAt  DateTime @default(now())
+}
+
+model Payout {
+  id         String   @id @default(cuid())
+  company    Company  @relation(fields: [companyId], references: [id])
+  companyId  String
+  amountCents Int
+  currency   Currency @default(USD)
+  status     String
+  createdAt  DateTime @default(now())
+}
